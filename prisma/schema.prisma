@@ -1,0 +1,154 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id        String    @id @default(uuid())
+  name      String
+  projects  Project[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Project {
+  id             String        @id @default(uuid())
+  organizationId String
+  name           String
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  environments   Environment[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([organizationId])
+}
+
+model Environment {
+  id           String       @id @default(uuid())
+  projectId    String
+  name         String
+  project      Project      @relation(fields: [projectId], references: [id])
+  entityTypes  EntityType[]
+  workflows    Workflow[]
+  apiKeys      ApiKey[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@index([projectId])
+}
+
+model ApiKey {
+  id            String      @id @default(uuid())
+  environmentId String
+  hashedKey     String
+  name          String
+  environment   Environment @relation(fields: [environmentId], references: [id])
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([hashedKey])
+  @@index([environmentId])
+}
+
+model EntityType {
+  id            String       @id @default(uuid())
+  environmentId String
+  name          String
+  environment   Environment  @relation(fields: [environmentId], references: [id])
+  entities      Entity[]
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@unique([environmentId, name])
+  @@index([environmentId])
+}
+
+model Workflow {
+  id            String               @id @default(uuid())
+  environmentId String
+  name          String
+  environment   Environment          @relation(fields: [environmentId], references: [id])
+  states        WorkflowState[]
+  transitions   WorkflowTransition[]
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  @@index([environmentId])
+}
+
+model WorkflowState {
+  id            String               @id @default(uuid())
+  workflowId    String
+  name          String
+  isTerminal    Boolean              @default(false)
+  workflow      Workflow             @relation(fields: [workflowId], references: [id])
+  fromTransitions WorkflowTransition[] @relation("FromState")
+  toTransitions   WorkflowTransition[] @relation("ToState")
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  @@unique([workflowId, name])
+  @@index([workflowId])
+}
+
+model WorkflowTransition {
+  id           String        @id @default(uuid())
+  workflowId   String
+  name         String
+  fromStateId  String
+  toStateId    String
+  workflow     Workflow      @relation(fields: [workflowId], references: [id])
+  fromState    WorkflowState @relation("FromState", fields: [fromStateId], references: [id])
+  toState      WorkflowState @relation("ToState", fields: [toStateId], references: [id])
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([workflowId])
+  @@index([fromStateId])
+}
+
+model Entity {
+  id            String          @id @default(uuid())
+  entityTypeId  String
+  stateId       String
+  entityType    EntityType      @relation(fields: [entityTypeId], references: [id])
+  snapshots     EntitySnapshot[]
+  events        Event[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([entityTypeId])
+  @@index([stateId])
+}
+
+model EntitySnapshot {
+  id        String   @id @default(uuid())
+  entityId  String
+  stateId   String
+  version   Int      @default(1)
+  entity    Entity   @relation(fields: [entityId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([entityId, version])
+  @@index([entityId])
+}
+
+model Event {
+  id             String   @id @default(uuid())
+  idempotencyKey String?  @unique
+  entityId       String
+  type           String
+  previousState  String?
+  newState       String
+  metadata       Json?
+  timestamp      DateTime @default(now())
+  entity         Entity   @relation(fields: [entityId], references: [id])
+
+  @@index([entityId, timestamp])
+  @@index([type])
+}
